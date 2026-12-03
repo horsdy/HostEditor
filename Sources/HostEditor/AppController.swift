@@ -110,16 +110,24 @@ final class AppController: NSObject, NSWindowDelegate, NSTextViewDelegate, NSMen
             guard let self, self.scroll.isFindBarVisible else { return false }
             self.scroll.isFindBarVisible = false
             self.window.makeFirstResponder(self.editor)
+            self.highlightVisible()
             return true
         }
         applyTheme()
         NotificationCenter.default.addObserver(self, selector: #selector(activated), name: NSApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(findControlDidChange(_:)), name: NSControl.textDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(findControlDidChange(_:)), name: NSControl.textDidEndEditingNotification, object: nil)
+        scroll.observe(\.isFindBarVisible, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.highlightVisible() }
+        }.store(in: &findBarObservation)
         // Effective appearance changes include automatic system day/night changes.
         NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.applyEditorColors() }
         }.store(in: &appearanceObservation)
     }
     private var appearanceObservation: NSKeyValueObservation?
+    private var findBarObservation: NSKeyValueObservation?
+    private weak var findSearchField: NSSearchField?
 
     func start() {
         let path = ProcessInfo.processInfo.environment["HOSTEDITOR_FILE"] ?? UserDefaults.standard.string(forKey: "hostsPath") ?? "/etc/hosts"
@@ -157,9 +165,30 @@ final class AppController: NSObject, NSWindowDelegate, NSTextViewDelegate, NSMen
         saveButton?.isEnabled = dirty && !busy && !conflict
         statusChanged?()
     }
-    func textDidChange(_ notification: Notification) { revision += 1; scheduleAnalysis(); refreshStatus() }
+    func textDidChange(_ notification: Notification) { revision += 1; scheduleAnalysis(); refreshStatus(); if scroll.isFindBarVisible { highlightVisible() } }
     func textViewDidChangeSelection(_ notification: Notification) { refreshStatus(); highlightVisible() }
     @objc func scrolled() { highlightVisible(); scroll.verticalRulerView?.needsDisplay = true }
+    @objc private func findControlDidChange(_ notification: Notification) {
+        guard let control = notification.object as? NSView,
+              let findBar = scroll.findBarView,
+              control.isDescendant(of: findBar) else { return }
+        if let field = control as? NSSearchField { findSearchField = field }
+        highlightVisible()
+    }
+    private func activeFindQuery() -> String {
+        guard scroll.isFindBarVisible else { return "" }
+        if findSearchField == nil || findSearchField?.isDescendant(of: scroll) == false {
+            findSearchField = scroll.findBarView.flatMap { findFirstSearchField(in: $0) }
+        }
+        return findSearchField?.stringValue ?? ""
+    }
+    private func findFirstSearchField(in view: NSView) -> NSSearchField? {
+        if let field = view as? NSSearchField { return field }
+        for subview in view.subviews {
+            if let found = findFirstSearchField(in: subview) { return found }
+        }
+        return nil
+    }
     func scheduleAnalysis() {
         analysisTask?.cancel()
         let text = editor.string, version = revision
@@ -183,6 +212,14 @@ final class AppController: NSObject, NSWindowDelegate, NSTextViewDelegate, NSMen
         if line.length > 0 { layout.addTemporaryAttribute(.backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.07), forCharacterRange: line) }
         let glyphs = layout.glyphRange(forBoundingRect: editor.visibleRect, in: container)
         let visible = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let query = activeFindQuery()
+        if !query.isEmpty {
+            let isDark = editor.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let matchColor = NSColor.findHighlightColor.withAlphaComponent(isDark ? 0.38 : 0.55)
+            for match in SearchHighlight.matchRanges(in: editor.string, query: query, visibleRange: visible) {
+                layout.addTemporaryAttribute(.backgroundColor, value: matchColor, forCharacterRange: match)
+            }
+        }
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: visible)
         layout.removeTemporaryAttribute(.underlineStyle, forCharacterRange: visible)
         for token in tokens where NSIntersectionRange(token.range, visible).length > 0 && NSMaxRange(token.range) <= length {
@@ -430,6 +467,7 @@ final class AppController: NSObject, NSWindowDelegate, NSTextViewDelegate, NSMen
         let action = NSMenuItem()
         action.tag = NSTextFinder.Action.showFindInterface.rawValue
         editor.performFindPanelAction(action)
+        DispatchQueue.main.async { self.highlightVisible() }
     }
     func showError(_ error: Error) { let alert = NSAlert(); alert.alertStyle = .warning; alert.messageText = "操作未完成"; alert.informativeText = error.localizedDescription; alert.runModal(); refreshStatus() }
     func confirm(_ title: String, detail: String, button: String) -> Bool {

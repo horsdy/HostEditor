@@ -166,6 +166,15 @@ let checks: [(String, () throws -> Void)] = [
         let text = "127.0.0.1 localhost # 👩🏽‍💻中文\n::1 localhost\n"
         try expect((text as NSString).range(of: "👩🏽‍💻").length > 0)
         try expect(HostsSyntax.analyze(text).diagnostics.isEmpty)
+    }),
+    ("查找关键词可见区域高亮匹配", {
+        let text = "127.0.0.1 LocalHost\n::1 localhost\n10.0.0.1 api.localhost.test\n"
+        let all = SearchHighlight.matchRanges(in: text, query: "localhost", visibleRange: NSRange(location: 0, length: (text as NSString).length))
+        try expect(all.count == 3)
+        // Visible slice starting mid-word should still include the boundary match.
+        let partial = SearchHighlight.matchRanges(in: text, query: "localhost", visibleRange: NSRange(location: 14, length: 12))
+        try expect(partial.count == 2)
+        try expect(SearchHighlight.matchRanges(in: text, query: "", visibleRange: NSRange(location: 0, length: 10)).isEmpty)
     })
 ]
 

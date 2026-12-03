@@ -83,3 +83,29 @@ public enum HostsSyntax {
         }
     }
 }
+
+public enum SearchHighlight {
+    public static func matchRanges(in text: String, query: String, visibleRange: NSRange, caseInsensitive: Bool = true) -> [NSRange] {
+        let ns = text as NSString
+        let q = query as NSString
+        guard q.length > 0, ns.length > 0, visibleRange.location < ns.length else { return [] }
+        let clampedVisible = NSIntersectionRange(visibleRange, NSRange(location: 0, length: ns.length))
+        guard clampedVisible.length > 0 else { return [] }
+        let start = max(0, clampedVisible.location - q.length)
+        let end = min(ns.length, NSMaxRange(clampedVisible) + q.length)
+        var search = NSRange(location: start, length: end - start)
+        let options: NSString.CompareOptions = caseInsensitive ? [.caseInsensitive] : []
+        var matches: [NSRange] = []
+        while search.length > 0 {
+            let found = ns.range(of: query, options: options, range: search)
+            guard found.location != NSNotFound, found.length > 0 else { break }
+            if NSIntersectionRange(found, clampedVisible).length > 0 {
+                matches.append(found)
+            }
+            let next = NSMaxRange(found)
+            if next >= end { break }
+            search = NSRange(location: next, length: end - next)
+        }
+        return matches
+    }
+}
