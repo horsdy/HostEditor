@@ -175,6 +175,32 @@ let checks: [(String, () throws -> Void)] = [
         let partial = SearchHighlight.matchRanges(in: text, query: "localhost", visibleRange: NSRange(location: 14, length: 12))
         try expect(partial.count == 2)
         try expect(SearchHighlight.matchRanges(in: text, query: "", visibleRange: NSRange(location: 0, length: 10)).isEmpty)
+    }),
+    ("双击选词按点号与逗号分割", {
+        let host = "demo-www.mitrade.com"
+        let hostBase = NSRange(location: 5, length: 15) // "www.mitrade.com"
+        let nsHost = host as NSString
+        let mitradeRange = WordSelection.refinedRange(in: host, baseRange: hostBase, proposedRange: NSRange(location: 11, length: 0))
+        try expect(nsHost.substring(with: mitradeRange) == "mitrade")
+        let wwwRange = WordSelection.refinedRange(in: host, baseRange: hostBase, proposedRange: NSRange(location: 6, length: 0))
+        try expect(nsHost.substring(with: wwwRange) == "www")
+        let comRange = WordSelection.refinedRange(in: host, baseRange: hostBase, proposedRange: NSRange(location: 18, length: 0))
+        try expect(nsHost.substring(with: comRange) == "com")
+        let dotRange = WordSelection.refinedRange(in: host, baseRange: hostBase, proposedRange: NSRange(location: 8, length: 0))
+        try expect(nsHost.substring(with: dotRange) == ".")
+        // Double-click drag across dot boundary
+        let draggedRange = WordSelection.refinedRange(in: host, baseRange: hostBase, proposedRange: NSRange(location: 5, length: 6))
+        try expect(nsHost.substring(with: draggedRange) == "www.mitrade")
+        // Comma separation inside numbers / tokens
+        let csv = "123,456"
+        let csvBase = NSRange(location: 0, length: 7)
+        try expect((csv as NSString).substring(with: WordSelection.refinedRange(in: csv, baseRange: csvBase, proposedRange: NSRange(location: 1, length: 0))) == "123")
+        try expect((csv as NSString).substring(with: WordSelection.refinedRange(in: csv, baseRange: csvBase, proposedRange: NSRange(location: 3, length: 0))) == ",")
+        try expect((csv as NSString).substring(with: WordSelection.refinedRange(in: csv, baseRange: csvBase, proposedRange: NSRange(location: 5, length: 0))) == "456")
+        // IPv4 octets
+        let ip = "127.0.0.1"
+        let ipBase = NSRange(location: 0, length: 9)
+        try expect((ip as NSString).substring(with: WordSelection.refinedRange(in: ip, baseRange: ipBase, proposedRange: NSRange(location: 1, length: 0))) == "127")
     })
 ]
 

@@ -1,4 +1,14 @@
 import AppKit
+import HostsCore
+
+final class HostsTextView: NSTextView {
+    override func selectionRange(forProposedRange proposedCharRange: NSRange, granularity: NSSelectionGranularity) -> NSRange {
+        let base = super.selectionRange(forProposedRange: proposedCharRange, granularity: granularity)
+        guard granularity == .selectByWord else { return base }
+        return WordSelection.refinedRange(in: string, baseRange: base, proposedRange: proposedCharRange)
+    }
+}
+
 final class HostEditorWindow: NSWindow {
     var cancelFind: (() -> Bool)?
     override func sendEvent(_ event: NSEvent) {

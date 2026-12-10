@@ -109,3 +109,51 @@ public enum SearchHighlight {
         return matches
     }
 }
+
+public enum WordSelection {
+    public static func refinedRange(in text: String, baseRange: NSRange, proposedRange: NSRange) -> NSRange {
+        let ns = text as NSString
+        let length = ns.length
+        guard baseRange.location != NSNotFound,
+              baseRange.length > 0,
+              NSMaxRange(baseRange) <= length else {
+            return baseRange
+        }
+        let baseEnd = NSMaxRange(baseRange)
+        func isSeparator(_ ch: unichar) -> Bool {
+            ch == 0x002E || ch == 0x002C // '.' or ','
+        }
+        var hasSeparator = false
+        for index in baseRange.location..<baseEnd {
+            if isSeparator(ns.character(at: index)) {
+                hasSeparator = true
+                break
+            }
+        }
+        guard hasSeparator else { return baseRange }
+
+        func subrange(at index: Int) -> NSRange {
+            if isSeparator(ns.character(at: index)) {
+                return NSRange(location: index, length: 1)
+            }
+            var start = index
+            while start > baseRange.location && !isSeparator(ns.character(at: start - 1)) {
+                start -= 1
+            }
+            var end = index + 1
+            while end < baseEnd && !isSeparator(ns.character(at: end)) {
+                end += 1
+            }
+            return NSRange(location: start, length: end - start)
+        }
+
+        let clamped = NSIntersectionRange(proposedRange, baseRange)
+        if clamped.length > 0 {
+            let startSub = subrange(at: clamped.location)
+            let endSub = subrange(at: NSMaxRange(clamped) - 1)
+            return NSUnionRange(startSub, endSub)
+        }
+        let anchor = min(max(proposedRange.location, baseRange.location), baseEnd - 1)
+        return subrange(at: anchor)
+    }
+}

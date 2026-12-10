@@ -27,7 +27,7 @@ func stack(_ views: [NSView], orientation: NSUserInterfaceLayoutOrientation = .v
 final class AppController: NSObject, NSWindowDelegate, NSTextViewDelegate, NSMenuItemValidation {
     let permissions = PermissionManager()
     let window = HostEditorWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-    let editor = NSTextView(frame: .zero)
+    let editor = HostsTextView(frame: .zero)
     let scroll = NSScrollView()
     let pathLabel = label("正在打开", size: 12, secondary: true)
     let permissionLabel = label("", size: 12, secondary: true)
@@ -108,9 +108,7 @@ final class AppController: NSObject, NSWindowDelegate, NSTextViewDelegate, NSMen
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
         window.cancelFind = { [weak self] in
             guard let self, self.scroll.isFindBarVisible else { return false }
-            self.scroll.isFindBarVisible = false
-            self.window.makeFirstResponder(self.editor)
-            self.highlightVisible()
+            self.hideFind()
             return true
         }
         applyTheme()
@@ -468,6 +466,19 @@ final class AppController: NSObject, NSWindowDelegate, NSTextViewDelegate, NSMen
         action.tag = NSTextFinder.Action.showFindInterface.rawValue
         editor.performFindPanelAction(action)
         DispatchQueue.main.async { self.highlightVisible() }
+    }
+    func hideFind() {
+        let wasIncremental = editor.isIncrementalSearchingEnabled
+        editor.isIncrementalSearchingEnabled = false
+        let action = NSMenuItem()
+        action.tag = NSTextFinder.Action.hideFindInterface.rawValue
+        editor.performFindPanelAction(action)
+        if scroll.isFindBarVisible {
+            scroll.isFindBarVisible = false
+        }
+        editor.isIncrementalSearchingEnabled = wasIncremental
+        window.makeFirstResponder(editor)
+        highlightVisible()
     }
     func showError(_ error: Error) { let alert = NSAlert(); alert.alertStyle = .warning; alert.messageText = "操作未完成"; alert.informativeText = error.localizedDescription; alert.runModal(); refreshStatus() }
     func confirm(_ title: String, detail: String, button: String) -> Bool {

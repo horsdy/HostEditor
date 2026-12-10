@@ -5,7 +5,7 @@ final class BackupsController: NSObject, NSTableViewDataSource, NSTableViewDeleg
     unowned let app: AppController
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     let table = NSTableView()
-    let preview = NSTextView()
+    let preview = HostsTextView()
     let pathLabel = label("", size: 12, secondary: true)
     var records: [BackupRecord] = []
     var restoreButton: NSButton!
